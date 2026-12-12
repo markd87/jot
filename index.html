@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jot — Tasks, notes &amp; ideas</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f7f8f5;
+    --white: #fff;
+    --ink: #202924;
+    --muted: #535f58;
+    --line: #dce3db;
+    --green: #234f3d;
+    --wash: #e8f0e9;
+    --red: #a52529;
+    font: 100%/1.5 system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .wrap { width: min(100% - 2rem, 42rem); margin-inline: auto; }
+  main { padding-block: 2rem; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 1.25rem; letter-spacing: -.025em; margin-bottom: 1rem; }
+  [hidden] { display: none !important; }
+  .notebook-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1rem; }
+  .notebook-header h1 { margin: 0; }
+  .lock-screen { max-width: 24rem; margin: 2rem auto; }
+  .lock-screen p { color: var(--muted); }
+  .composer { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: .5rem; }
+  .tools, .item, .item-actions, .dialog-actions { display: flex; align-items: center; gap: .5rem; }
+  .tools { justify-content: space-between; flex-wrap: wrap; padding-block: .9rem .6rem; border-bottom: 1px solid var(--line); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button {
+    padding: .5rem .75rem; border: 1px solid transparent; border-radius: .5rem;
+    background: transparent; cursor: pointer; font-size: .9rem; font-weight: 600;
+  }
+  button:hover { background: var(--wash); }
+  .primary { background: var(--green); color: white; padding-inline: 1rem; }
+  .primary:hover { background: #183f30; }
+  :focus-visible { outline: 2px solid #438369; outline-offset: 3px; }
+  .filters { display: flex; flex-wrap: wrap; gap: .15rem; }
+  .filters button[aria-pressed="true"] { background: var(--wash); color: var(--green); }
+  input:not([type="checkbox"]), select, textarea {
+    width: 100%; background: white; border: 1px solid #aab8ad; border-radius: .45rem; padding: .55rem .7rem;
+  }
+  .composer textarea { min-height: 2.6rem; max-height: 12rem; field-sizing: content; resize: vertical; }
+  .composer button { min-height: 2.6rem; }
+  .composer .capture-tags { grid-column: 1; }
+  .kind-pills { display: flex; flex-wrap: wrap; gap: .25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .kind-pills label {
+    display: grid; place-items: center; min-height: 2.6rem; margin: 0; padding: .35rem .65rem;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--white); cursor: pointer;
+  }
+  .kind-pills label:hover { border-color: var(--green); }
+  .kind-pills label:has(input:checked) { background: var(--wash); border-color: var(--green); color: var(--green); }
+  .kind-pills label:has(input:focus-visible) { outline: 2px solid #438369; outline-offset: 2px; }
+  select {
+    appearance: none; padding-right: 1.9rem;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: right .9rem center, right .65rem center;
+    background-size: .25rem .25rem;
+    background-repeat: no-repeat;
+  }
+  .tools input { width: min(100%, 12rem); }
+  .date-filters { flex-basis: 100%; }
+  .date-filters summary { width: fit-content; padding: .25rem .5rem; cursor: pointer; font-size: .9rem; }
+  .date-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+  .date-controls label { margin: .25rem 0; }
+  .date-controls :is(input, select) { width: auto; max-width: 100%; }
+  .date-controls button { margin-bottom: .25rem; }
+  .date-error { color: var(--red); font-size: .875rem; }
+  .items { list-style: none; padding: 0; margin: 0; }
+  .item { align-items: start; border-bottom: 1px solid var(--line); padding: .75rem .1rem; }
+  .item-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .item h2 { font-size: 1rem; line-height: 1.4; margin-top: .2rem; }
+  .item p { white-space: pre-wrap; color: var(--muted); margin-top: .25rem; }
+  .tags, .timestamps { display: flex; flex-wrap: wrap; gap: .25rem .65rem; margin-top: .4rem; }
+  .tag { background: var(--wash); color: var(--green); border-radius: 999px; padding: .1rem .5rem; font-size: .8rem; }
+  .timestamps { color: var(--muted); font-size: .8rem; }
+  .kind { font-size: .8rem; font-weight: 650; color: var(--green); }
+  .kind[data-kind="Note"] { color: #3f557e; }
+  .kind[data-kind="Idea"] { color: #7b510c; }
+  .done h2 { text-decoration: line-through; color: var(--muted); }
+  .item input { margin: .45rem 0 0; width: 1.2rem; height: 1.2rem; accent-color: var(--green); cursor: pointer; flex: none; }
+  .item-actions { gap: 0; }
+  .delete { color: var(--red); }
+  .empty { padding-block: 1rem; color: var(--muted); font-size: .9rem; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .status:empty { display: none; }
+  .status { margin-block: .75rem; color: var(--muted); }
+  dialog { width: min(30rem, 100% - 2rem); max-height: 90vh; border: 1px solid var(--line); border-radius: .85rem; padding: 1.35rem; color: var(--ink); }
+  dialog::backdrop { background: #17271f80; }
+  dialog h2 { font: 1.8rem Georgia, serif; margin-bottom: 1rem; }
+  label { display: block; margin: .75rem 0; font-weight: 600; font-size: .9rem; }
+  label :is(input, select, textarea) { display: block; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
+  dialog textarea { min-height: 7rem; resize: vertical; }
+  .dialog-actions { justify-content: flex-end; margin-top: 1rem; }
+  .dialog-error { color: var(--red); font-size: .875rem; }
+  @media (max-width: 35rem) {
+    .tools input { width: 100%; }
+    .composer { grid-template-columns: 1fr auto; }
+    .composer textarea, .composer .capture-tags { grid-column: 1 / -1; }
+    .item { flex-wrap: wrap; }
+    .item-actions { width: 100%; justify-content: flex-end; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="lock-screen" id="lock-screen" aria-labelledby="lock-title">
+    <h1 id="lock-title">Jot</h1>
+    <p id="lock-help">Enter your password to open your notebook.</p>
+    <form id="lock-form">
+      <label>Password<input id="password" type="password" required autocomplete="current-password"></label>
+      <label id="confirm-label" hidden>Confirm password<input id="confirm-password" type="password" autocomplete="new-password"></label>
+      <p class="dialog-error" id="lock-error" role="status"></p>
+      <button class="primary" id="unlock" type="submit">Unlock</button>
+    </form>
+    <noscript>Jot needs JavaScript to unlock your notebook.</noscript>
+  </section>
+  <section id="notebook" hidden aria-labelledby="notebook-title">
+  <div class="notebook-header">
+    <h1 id="notebook-title">Jot</h1>
+    <button id="lock" type="button">Lock</button>
+  </div>
+  <form class="composer" id="composer" aria-label="Add an entry">
+    <textarea id="capture" rows="1" required aria-label="New entry" aria-describedby="capture-hint" placeholder="Write something…"></textarea>
+    <fieldset class="kind-pills">
+      <legend class="sr-only">New entry type</legend>
+      <label><input class="sr-only" type="radio" name="kind" value="Note" checked>Note</label>
+      <label><input class="sr-only" type="radio" name="kind" value="Task">Task</label>
+      <label><input class="sr-only" type="radio" name="kind" value="Idea">Idea</label>
+    </fieldset>
+    <button class="primary" type="submit">Add</button>
+    <input class="capture-tags" id="capture-tags" aria-label="Tags, separated by commas" placeholder="Tags (comma separated)">
+  </form>
+  <span id="capture-hint" class="sr-only">Press Enter to add. Use Shift+Enter for a new line.</span>
+  <div class="tools">
+    <div class="filters" role="group" aria-label="Entry type">
+      <button type="button" data-filter="All" aria-pressed="true">All</button>
+      <button type="button" data-filter="Task" aria-pressed="false">Tasks</button>
+      <button type="button" data-filter="Note" aria-pressed="false">Notes</button>
+      <button type="button" data-filter="Idea" aria-pressed="false">Ideas</button>
+    </div>
+    <input id="search" type="search" aria-label="Search entries" placeholder="Search entries">
+    <details class="date-filters">
+      <summary id="date-summary">Date filter</summary>
+      <div class="date-controls">
+        <label>Date field<select id="date-field"><option value="created">Created</option><option value="updated">Last updated</option></select></label>
+        <label>From<input id="date-from" type="date"></label>
+        <label>Through<input id="date-through" type="date"></label>
+        <button id="clear-dates" type="button">Clear dates</button>
+      </div>
+      <p id="date-error" class="date-error" role="status"></p>
+    </details>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <p class="empty" id="empty">No entries yet.</p>
+  <ul class="items" id="items" aria-label="Entries"></ul>
+  </section>
+</main>
+<dialog id="editor" aria-labelledby="editor-title">
+  <form id="entry-form">
+    <h2 id="editor-title">Edit entry</h2>
+    <label>Title<input name="title" required maxlength="200" autofocus></label>
+    <label>Type<select name="kind"><option>Task</option><option>Note</option><option>Idea</option></select></label>
+    <label>Tags<input name="tags" placeholder="Comma separated"></label>
+    <label>Details<textarea name="body"></textarea></label>
+    <p class="dialog-error" id="editor-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="cancel" type="button">Cancel</button>
+      <button class="primary" type="submit">Save entry</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  const byId = id => document.getElementById(id);
+  const kinds = ['Task', 'Note', 'Idea'];
+  const storageKey = 'jot-notebook:v1:' + location.pathname.replace(/index\.html$/, '');
+  const form = byId('entry-form');
+  const fields = form.elements;
+  const editor = byId('editor');
+  const search = byId('search');
+  const composer = byId('composer');
+  const capture = byId('capture');
+  const captureKind = composer.elements.namedItem('kind');
+  const captureTags = byId('capture-tags');
+  const dateField = byId('date-field');
+  const dateFrom = byId('date-from');
+  const dateThrough = byId('date-through');
+  const dateFormatter = new Intl.DateTimeFormat(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+  });
+  const filters = [...document.querySelectorAll('[data-filter]')];
+  let entries = [];
+  let filter = 'All';
+  let editing = null;
+  let session = null;
+  let saving = false;
+  let lockEpoch = 0;
+  const notebook = byId('notebook');
+  const lockScreen = byId('lock-screen');
+  const lockForm = byId('lock-form');
+  const password = byId('password');
+  const confirmPassword = byId('confirm-password');
+  const unlock = byId('unlock');
+  const lockError = byId('lock-error');
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  function readNotebook(data) {
+    if (data?.version !== 1 || !Array.isArray(data.entries)) throw new Error('Invalid notebook');
+    const ids = new Set();
+    return data.entries.map(entry => {
+      if (!entry || typeof entry.id !== 'string' || !entry.id || ids.has(entry.id) ||
+          !kinds.includes(entry.kind) || typeof entry.title !== 'string' || !entry.title.trim() ||
+          entry.title.length > 200 || typeof entry.body !== 'string' ||
+          typeof entry.done !== 'boolean' || !Number.isFinite(entry.updated)) {
+        throw new Error('Invalid entry');
+      }
+      const { id, kind, title, body, done, updated, created = null, tags = [] } = entry;
+      if ((created !== null && (!Number.isFinite(created) || !Number.isFinite(new Date(created).getTime()))) ||
+          !Number.isFinite(new Date(updated).getTime()) ||
+          !Array.isArray(tags) || !tags.every(tag => typeof tag === 'string')) {
+        throw new Error('Invalid entry metadata');
+      }
+      ids.add(id);
+      return { id, kind, title, body, done: kind === 'Task' && done, created, updated, tags };
+    });
+  }
+
+  function parseTags(value) {
+    const unique = new Map();
+    for (const part of value.split(',')) {
+      const tag = part.trim();
+      if (tag && !unique.has(tag.toLowerCase())) unique.set(tag.toLowerCase(), tag);
+    }
+    return [...unique.values()];
+  }
+
+  function localDay(timestamp) {
+    const date = new Date(timestamp);
+    return date.getFullYear().toString().padStart(4, '0') + '-' +
+      String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+  }
+
+  function matchesDates(entry) {
+    if (!dateFrom.value && !dateThrough.value) return true;
+    const timestamp = entry[dateField.value];
+    if (timestamp === null) return false;
+    const day = localDay(timestamp);
+    return (!dateFrom.value || day >= dateFrom.value) && (!dateThrough.value || day <= dateThrough.value);
+  }
+
+  function note(message) {
+    byId('status').textContent = message;
+  }
+
+  function encodeBytes(bytes) {
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+    }
+    return btoa(binary);
+  }
+
+  function decodeBytes(value) {
+    return Uint8Array.from(atob(value), character => character.charCodeAt(0));
+  }
+
+  async function deriveKey(secret, salt) {
+    const material = await crypto.subtle.importKey('raw', encoder.encode(secret), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
+      material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+  }
+
+  async function encryptNotebook(next, key, salt) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const payload = encoder.encode(JSON.stringify({ version: 1, entries: next }));
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, payload);
+    return JSON.stringify({
+      version: 2,
+      salt: encodeBytes(salt),
+      iv: encodeBytes(iv),
+      ciphertext: encodeBytes(new Uint8Array(ciphertext))
+    });
+  }
+
+  function commitNotebook(previous, next, canWrite) {
+    const replace = () => {
+      if (!canWrite() || localStorage.getItem(storageKey) !== previous) return false;
+      localStorage.setItem(storageKey, next);
+      return true;
+    };
+    return navigator.locks ? navigator.locks.request(storageKey, replace) : replace();
+  }
+
+  async function save(next, errorTarget = byId('status')) {
+    if (!session || saving) return false;
+    const current = session;
+    saving = true;
+    notebook.inert = true;
+    editor.inert = true;
+    try {
+      const raw = await encryptNotebook(next, current.key, current.salt);
+      if (session !== current) return false;
+      if (!await commitNotebook(current.raw, raw, () => session === current)) {
+        if (session === current) lockNotebook('The notebook changed in another tab. Unlock and try again.');
+        return false;
+      }
+      if (session !== current) return false;
+      current.raw = raw;
+      entries = next;
+      note('');
+      render();
+      return true;
+    } catch {
+      if (session === current) errorTarget.textContent = 'Could not save. Check browser storage and try again.';
+      return false;
+    } finally {
+      saving = false;
+      notebook.inert = false;
+      editor.inert = false;
+    }
+  }
+
+  function element(tag, className, content = '') {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = content;
+    return node;
+  }
+
+  function action(label, className, handler) {
+    const button = element('button', className, label);
+    button.type = 'button';
+    button.addEventListener('click', handler);
+    return button;
+  }
+
+  function timestampLabel(label, timestamp) {
+    const text = element('span', '', label + ' ');
+    if (timestamp === null) {
+      text.append('unknown');
+    } else {
+      const time = element('time', '', dateFormatter.format(timestamp));
+      time.dateTime = new Date(timestamp).toISOString();
+      text.append(time);
+    }
+    return text;
+  }
+
+  function makeRow(entry) {
+    const row = element('li', 'item' + (entry.done ? ' done' : ''));
+    row.dataset.id = entry.id;
+    if (entry.kind === 'Task') {
+      const checkbox = element('input', '');
+      checkbox.type = 'checkbox';
+      checkbox.checked = entry.done;
+      checkbox.setAttribute('aria-label', 'Mark ' + entry.title + ' ' + (entry.done ? 'open' : 'done'));
+      checkbox.addEventListener('change', async () => {
+        const done = checkbox.checked;
+        const updated = Date.now();
+        if (await save(entries.map(item => item.id === entry.id ? { ...item, done, updated } : item))) {
+          focusEntry(entry.id, 'input');
+        } else {
+          checkbox.checked = entry.done;
+        }
+      });
+      row.append(checkbox);
+    }
+    const content = element('div', 'item-content');
+    const kind = element('span', 'kind', entry.kind + (entry.done ? ' · Done' : ''));
+    kind.dataset.kind = entry.kind;
+    content.append(kind, element('h2', '', entry.title));
+    if (entry.body) content.append(element('p', '', entry.body));
+    if (entry.tags.length) {
+      const tags = element('div', 'tags');
+      tags.append(...entry.tags.map(tag => element('span', 'tag', tag)));
+      content.append(tags);
+    }
+    const timestamps = element('div', 'timestamps');
+    timestamps.append(timestampLabel('Created', entry.created), timestampLabel('Updated', entry.updated));
+    content.append(timestamps);
+    const actions = element('div', 'item-actions');
+    const edit = action('Edit', 'edit', () => showEditor(entry));
+    const remove = action('Delete', 'delete', async () => {
+      if (confirm('Delete “' + entry.title + '”?') && await save(entries.filter(item => item.id !== entry.id))) {
+        capture.focus();
+      }
+    });
+    edit.setAttribute('aria-label', 'Edit ' + entry.title);
+    remove.setAttribute('aria-label', 'Delete ' + entry.title);
+    actions.append(edit, remove);
+    row.append(content, actions);
+    return row;
+  }
+
+  function focusEntry(id, selector) {
+    const row = [...byId('items').children].find(item => item.dataset.id === id);
+    (row?.querySelector(selector) ?? capture).focus();
+  }
+
+  function render() {
+    const query = search.value.trim().toLowerCase();
+    const invalidRange = dateFrom.value && dateThrough.value && dateFrom.value > dateThrough.value;
+    byId('date-summary').textContent = dateFrom.value || dateThrough.value ? 'Date filter (active)' : 'Date filter';
+    byId('date-error').textContent = invalidRange ? 'Choose an end date on or after the start date.' : '';
+    const visible = entries.filter(entry =>
+      (filter === 'All' || entry.kind === filter) &&
+      matchesDates(entry) &&
+      (entry.title.toLowerCase().includes(query) || entry.body.toLowerCase().includes(query) ||
+        entry.tags.some(tag => tag.toLowerCase().includes(query)))
+    ).sort((a, b) => b.updated - a.updated);
+    byId('items').replaceChildren(...visible.map(makeRow));
+    byId('empty').hidden = visible.length > 0;
+    byId('empty').textContent = entries.length ? 'No matching entries.' : 'No entries yet.';
+    filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === filter)));
+  }
+
+  function showEditor(entry) {
+    editing = entry;
+    form.reset();
+    byId('editor-error').textContent = '';
+    fields.title.value = entry.title;
+    fields.kind.value = entry.kind;
+    fields.tags.value = entry.tags.join(', ');
+    fields.body.value = entry.body;
+    editor.showModal();
+    fields.title.focus();
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const title = fields.title.value.trim();
+    if (!title) {
+      byId('editor-error').textContent = 'Enter a title.';
+      fields.title.focus();
+      return;
+    }
+    const kind = fields.kind.value;
+    const entry = {
+      id: editing.id,
+      title, kind, body: fields.body.value.trim(),
+      tags: parseTags(fields.tags.value), created: editing.created,
+      done: kind === 'Task' && editing.done,
+      updated: Date.now()
+    };
+    const next = entries.map(item => item.id === entry.id ? entry : item);
+    if (await save(next, byId('editor-error'))) {
+      editor.close();
+      if (filter !== 'All' && filter !== kind) {
+        filter = 'All';
+        search.value = '';
+        render();
+      }
+      focusEntry(entry.id, '.edit');
+      if (!matchesDates(entry)) note('Entry saved outside the current date filter.');
+    }
+  });
+
+  capture.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (!event.repeat) composer.requestSubmit();
+    }
+  });
+
+  composer.addEventListener('submit', async event => {
+    event.preventDefault();
+    const [firstLine, ...lines] = capture.value.trim().split('\n');
+    const title = firstLine.trim();
+    if (!title || title.length > 200) {
+      note(title ? 'Keep the first line to 200 characters.' : 'Write something to add an entry.');
+      capture.focus();
+      return;
+    }
+    const now = Date.now();
+    const entry = {
+      id: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+      title, kind: captureKind.value, body: lines.join('\n').trim(),
+      tags: parseTags(captureTags.value), done: false, created: now, updated: now
+    };
+    if (await save([entry, ...entries])) {
+      if (filter !== 'All') filter = entry.kind;
+      search.value = '';
+      capture.value = '';
+      captureTags.value = '';
+      render();
+      capture.focus();
+      if (!matchesDates(entry)) note('Entry added outside the current date filter.');
+    }
+  });
+
+  byId('cancel').addEventListener('click', () => editor.close());
+  search.addEventListener('input', render);
+  for (const control of [dateField, dateFrom, dateThrough]) control.addEventListener('input', render);
+  byId('clear-dates').addEventListener('click', () => {
+    dateFrom.value = '';
+    dateThrough.value = '';
+    note('');
+    render();
+  });
+  filters.forEach(button => button.addEventListener('click', () => {
+    filter = button.dataset.filter;
+    if (filter !== 'All') captureKind.value = filter;
+    render();
+  }));
+
+  function lockNotebook(message = '', focus = true) {
+    lockEpoch++;
+    session = null;
+    entries = [];
+    editing = null;
+    if (editor.open) editor.close();
+    form.reset();
+    composer.reset();
+    search.value = '';
+    dateFrom.value = '';
+    dateThrough.value = '';
+    dateField.value = 'created';
+    filter = 'All';
+    byId('items').replaceChildren();
+    note('');
+    lockForm.reset();
+    notebook.hidden = true;
+    lockScreen.hidden = false;
+    lockError.textContent = message;
+    const help = byId('lock-help');
+    unlock.disabled = false;
+    if (!globalThis.crypto?.subtle) {
+      help.textContent = 'Open Jot in a browser that supports encryption for this file, or use HTTPS.';
+      unlock.disabled = true;
+      return;
+    }
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey));
+      const setup = stored === null || stored.version === 1;
+      byId('confirm-label').hidden = !setup;
+      confirmPassword.required = setup;
+      password.autocomplete = setup ? 'new-password' : 'current-password';
+      password.minLength = setup ? 12 : 0;
+      unlock.textContent = setup ? 'Set password' : 'Unlock';
+      help.textContent = setup
+        ? 'Choose a password of at least 12 characters to encrypt your notebook. Keep it somewhere safe. There is no password reset.'
+        : 'Enter your password to open your notebook.';
+      if (focus) password.focus();
+    } catch {
+      lockError.textContent = 'Could not read the notebook. Check browser storage and reload.';
+      unlock.disabled = true;
+    }
+  }
+
+  lockForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (unlock.disabled) return;
+    const epoch = lockEpoch;
+    unlock.disabled = true;
+    lockError.textContent = '';
+    let setup = false;
+    try {
+      let raw = localStorage.getItem(storageKey);
+      const stored = JSON.parse(raw);
+      setup = stored === null || stored.version === 1;
+      const secret = password.value;
+      let salt, key, opened;
+      if (setup) {
+        if (secret.length < 12 || secret !== confirmPassword.value) {
+          lockError.textContent = 'Use at least 12 characters and enter the same password twice.';
+          return;
+        }
+        opened = stored === null ? [] : readNotebook(stored);
+        salt = crypto.getRandomValues(new Uint8Array(16));
+        key = await deriveKey(secret, salt);
+        const encrypted = await encryptNotebook(opened, key, salt);
+        if (!await commitNotebook(raw, encrypted, () => epoch === lockEpoch)) {
+          if (epoch === lockEpoch) lockNotebook('The notebook changed in another tab. Try again.');
+          return;
+        }
+        raw = encrypted;
+      } else {
+        if (stored.version !== 2) throw new Error('Unknown notebook format');
+        salt = decodeBytes(stored.salt);
+        const iv = decodeBytes(stored.iv);
+        if (salt.length !== 16 || iv.length !== 12) throw new Error('Invalid notebook');
+        key = await deriveKey(secret, salt);
+        const plaintext = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv }, key, decodeBytes(stored.ciphertext)
+        );
+        opened = readNotebook(JSON.parse(decoder.decode(plaintext)));
+      }
+      if (epoch !== lockEpoch) return;
+      if (localStorage.getItem(storageKey) !== raw) {
+        lockNotebook('The notebook changed in another tab. Try again.');
+        return;
+      }
+      session = { key, salt, raw };
+      entries = opened;
+      lockForm.reset();
+      lockScreen.hidden = true;
+      notebook.hidden = false;
+      render();
+      capture.focus();
+    } catch {
+      if (epoch === lockEpoch) {
+        lockError.textContent = setup
+          ? 'Could not encrypt the notebook. Check browser storage and try again.'
+          : 'Could not unlock. Check your password and try again.';
+      }
+    } finally {
+      if (epoch === lockEpoch) unlock.disabled = false;
+    }
+  });
+
+  byId('lock').addEventListener('click', () => lockNotebook());
+  window.addEventListener('storage', event => {
+    if ((event.key === storageKey || event.key === null) && (session || !unlock.disabled)) {
+      lockNotebook('The notebook changed in another tab. Unlock to continue.');
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    lockNotebook('', false);
+  });
+  lockNotebook('', false);
+</script>
+</body>
+</html>
